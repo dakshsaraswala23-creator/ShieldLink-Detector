@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShieldLink | Fraud & QR Detector</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col justify-between">
+
+    <header class="border-b border-gray-800 p-5 bg-gray-950">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-emerald-400 tracking-wide">🛡️ ShieldLink</h1>
+            <span class="text-xs bg-gray-800 text-gray-400 px-3 py-1 rounded-full">v1.1 QR Enabled</span>
+        </div>
+    </header>
+
+    <main class="max-w-3xl w-full mx-auto p-6 flex-grow flex flex-col justify-center">
+        <div class="text-center mb-8">
+            <h2 class="text-4xl font-extrabold mb-3 text-white">Is that link or QR code safe?</h2>
+            <p class="text-gray-400">Scan suspicious URLs or use your camera to scan a QR code instantly for security red flags.</p>
+        </div>
+
+        <div class="bg-gray-950 p-6 rounded-2xl border border-gray-800 shadow-xl space-y-4">
+            <form id="scanForm" class="flex flex-col sm:flex-row gap-4">
+                <input 
+                    type="url" 
+                    id="urlInput" 
+                    required
+                    placeholder="Paste link here..." 
+                    class="flex-grow bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                <button 
+                    type="submit" 
+                    class="bg-emerald-500 hover:bg-emerald-600 text-gray-950 font-bold px-6 py-3 rounded-xl transition-all duration-200 shadow-lg shadow-emerald-500/20"
+                >
+                    Scan Link
+                </button>
+            </form>
+
+            <div class="flex items-center justify-center">
+                <button 
+                    id="toggleQrBtn"
+                    class="text-sm bg-gray-900 hover:bg-gray-850 border border-gray-800 hover:border-gray-700 px-4 py-2 rounded-xl text-gray-300 flex items-center gap-2 transition-all"
+                >
+                    📷 Scan via QR Code
+                </button>
+            </div>
+
+            <div id="qrScannerContainer" class="hidden border border-gray-800 rounded-xl overflow-hidden bg-black max-w-sm mx-auto">
+                <div id="reader" class="w-full"></div>
+            </div>
+        </div>
+
+        <div id="resultCard" class="hidden mt-8 bg-gray-950 p-6 rounded-2xl border border-gray-800 shadow-xl transition-all duration-300">
+            <div class="flex items-center justify-between border-b border-gray-800 pb-4 mb-4">
+                <div>
+                    <h3 class="text-sm uppercase tracking-wider text-gray-400 font-semibold">Scan Result</h3>
+                    <p id="scannedUrl" class="text-gray-300 font-mono text-sm break-all mt-1"></p>
+                </div>
+                <span id="statusBadge" class="text-sm font-bold px-4 py-2 rounded-xl"></span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-gray-900 p-4 rounded-xl border border-gray-800 text-center flex flex-col justify-center">
+                    <span class="text-xs text-gray-400 uppercase font-semibold">Risk Score</span>
+                    <span id="riskScore" class="text-4xl font-black mt-1">0%</span>
+                </div>
+                <div class="bg-gray-900 p-4 rounded-xl border border-gray-800 md:col-span-2">
+                    <span class="text-xs text-gray-400 uppercase font-semibold block mb-2">Analysis Breakdown</span>
+                    <ul id="reasonsList" class="text-sm space-y-1 text-gray-300 list-disc list-inside"></ul>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="text-center py-6 text-xs text-gray-600 border-t border-gray-950">
+        &copy; 2026 ShieldLink. Educational security tools. Always exercise caution online.
+    </footer>
+
+    <script>
+        const scanForm = document.getElementById('scanForm');
+        const urlInput = document.getElementById('urlInput');
+        const resultCard = document.getElementById('resultCard');
+        const statusBadge = document.getElementById('statusBadge');
+        const riskScore = document.getElementById('riskScore');
+        const reasonsList = document.getElementById('reasonsList');
+        const scannedUrl = document.getElementById('scannedUrl');
+
+        const toggleQrBtn = document.getElementById('toggleQrBtn');
+        const qrScannerContainer = document.getElementById('qrScannerContainer');
+        
+        let html5QrcodeScanner = null;
+
+        // Handle Text Link Form Submission
+        scanForm.addEventListener('submit', async (e) => {
+            if (e) e.preventDefault();
+            await processUrlCheck(urlInput.value);
+        });
+
+        // Function to send URL to your Node.js Backend API
+        async function processUrlCheck(urlToCheck) {
+            try {
+                const response = await fetch('/api/check-link', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: urlToCheck })
+                });
+
+                const data = await response.json();
+
+                resultCard.classList.remove('hidden');
+                scannedUrl.textContent = data.url;
+                riskScore.textContent = `${data.riskScore}%`;
+
+                reasonsList.innerHTML = '';
+                data.reasons.forEach(reason => {
+                    const li = document.createElement('li');
+                    li.textContent = reason;
+                    reasonsList.appendChild(li);
+                });
+
+                if (data.status === 'Safe') {
+                    statusBadge.className = "text-sm font-bold px-4 py-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
+                    statusBadge.textContent = "✅ SAFE";
+                    riskScore.className = "text-4xl font-black mt-1 text-emerald-400";
+                } else if (data.status === 'Suspicious') {
+                    statusBadge.className = "text-sm font-bold px-4 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20";
+                    statusBadge.textContent = "⚠️ SUSPICIOUS";
+                    riskScore.className = "text-4xl font-black mt-1 text-amber-400";
+                } else {
+                    statusBadge.className = "text-sm font-bold px-4 py-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20";
+                    statusBadge.textContent = "🚨 DANGEROUS";
+                    riskScore.className = "text-4xl font-black mt-1 text-rose-400";
+                }
+            } catch (error) {
+                alert('Error communicating with the detector API.');
+                console.error(error);
+            }
+        }
+
+        // QR Scanner Logic 
+        toggleQrBtn.addEventListener('click', () => {
+            if (qrScannerContainer.classList.contains('hidden')) {
+                // Show scanner container
+                qrScannerContainer.classList.remove('hidden');
+                toggleQrBtn.textContent = "❌ Close Scanner";
+
+                // Initialize the scanner engine
+                html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
+                
+                html5QrcodeScanner.render((decodedText) => {
+                    // Success callback: when a QR code is detected
+                    urlInput.value = decodedText; // Insert text into input field
+                    
+                    // Automatically turn off camera scanner after success
+                    html5QrcodeScanner.clear();
+                    qrScannerContainer.add('hidden');
+                    toggleQrBtn.textContent = "📷 Scan via QR Code";
+
+                    // Trigger the fraud assessment immediately
+                    processUrlCheck(decodedText);
+                }, (error) => {
+                    // Quietly handle frame parsing failures (common during video streaming)
+                    console.warn(error);
+                });
+            } else {
+                // Hide scanner if clicked again
+                if (html5QrcodeScanner) {
+                    html5QrcodeScanner.clear();
+                }
+                qrScannerContainer.classList.add('hidden');
+                toggleQrBtn.textContent = "📷 Scan via QR Code";
+            }
+        });
+    </script>
+</body>
+</html>
